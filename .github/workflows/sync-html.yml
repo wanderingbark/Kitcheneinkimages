@@ -1,0 +1,49 @@
+name: Copy HTML from Google Drive
+
+on:
+  workflow_dispatch: # Allows you to trigger it manually with a button
+#  schedule:
+#   - cron: '0 * * * *' # Runs automatically every hour (optional)
+
+permissions:
+  contents: write # Allows the workflow to commit files to your repo
+
+jobs:
+  sync-file:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup rclone
+        uses: AnimMouse/setup-rclone@v1
+
+      - name: Configure rclone with Service Account
+        env:
+          SA_KEY: ${{ secrets.GDRIVE_SERVICE_ACCOUNT }}
+        run: |
+          echo "$SA_KEY" > service_account.json
+          mkdir -p ~/.config/rclone
+          cat <<EOF > ~/.config/rclone/rclone.conf
+          [gdrive]
+          type = drive
+          scope = drive.readonly
+          service_account_file = service_account.json
+          EOF
+
+      - name: Download HTML file by name
+        run: |
+          # Replace 'YourFolderName/index.html' with your exact path/filename
+          # The '.' at the end places it in the root of your GitHub repo
+          rclone copy "gdrive:FridgeCalendarHTML/upcoming_7_days.html" . --drive-shared-with-me
+
+      - name: Clean up credentials
+        run: rm -f service_account.json
+
+      - name: Commit and push to GitHub
+        run: |
+          git config --local user.email "github-actions[bot]@https://github.com"
+          git config --local user.name "github-actions[bot]"
+          git add index.html
+          git diff --quiet && git diff --staged --quiet || git commit -m "Update index.html from Google Drive"
+          git push
