@@ -1,0 +1,83 @@
+name: Build Calendar HTML
+
+on:
+  schedule:
+    - cron: '0 * * * *' # Runs every hour
+  workflow_dispatch: # Allows manual trigger from the Actions tab
+
+permissions:
+  contents: write
+
+jobs:
+  generate-html:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: pip install requests icalendar recurring-ical-events pytz
+
+      - name: Fetch Calendar and Generate HTML
+        env:
+          ICS_URL: ${{ secrets.GCAL_ICS_URL }}
+        run: |
+          python - << 'EOF'
+          import os
+          import requests
+          import icalendar
+          import recurring_ical_events
+          from datetime import datetime, timedelta
+          import pytz
+
+          url = os.environ["ICS_URL"]
+          response = requests.get(url)
+          response.raise_for_status()
+
+          cal = icalendar.Calendar.from_ical(response.content)
+          now = datetime.now(pytz.UTC)
+          end_date = now + timedelta(days=30)
+
+          events = recurring_ical_events.of(cal).between(now, end_date)
+          events.sort(key=lambda e: e.get('DTSTART').dt.astimezone(pytz.UTC) if hasattr(e.get('DTSTART').dt, 'astimezone') else datetime.combine(e.get('DTSTART').dt, datetime.min.time(), tzinfo=pytz.UTC))
+
+          html_items = []
+          for event in events:
+              summary = str(event.get('SUMMARY', 'No Title'))
+              start = event.get('DTSTART').dt
+              start_str = start.strftime('%Y-%m-%d %H:%M') if hasattr(start, 'strftime') else str(start)
+              html_items.append(f"<li><strong>{start_str}</strong>: {summary}</li>")
+
+          html_content = f"""<!DOCTYPE html>
+          <html lang="en">
+          <head>
+            <meta charset="UTF-8">
+            <title>Upcoming Events</title>
+            <style>
+              body {{ font-family: sans-serif; max-width: 600px; margin: 2rem auto; line-height: 1.6; }}
+              li {{ margin-bottom: 0.5rem; }}
+            </style>
+          </head>
+          <body>
+            <h1>Upcoming Calendar Events</h1>
+            <ul>
+              {''.join(html_items) if html_items else '<li>No upcoming events.</li>'}
+            </ul>
+          </body>
+          </html>"""
+
+          with open("calendar.html", "w", encoding="utf-8") as f:
+              f.write(html_content)
+          EOF
+
+      - name: Commit and push HTML file
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@https://github.com"
+          git add calendar.html
+          git diff --quiet && git diff --staged --quiet || (git commit -m "Update calendar.html" && git push)
