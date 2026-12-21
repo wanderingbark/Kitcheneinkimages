@@ -1,8 +1,8 @@
 name: Build Calendar HTML
 
 on:
-#  schedule:
-#    - cron: '0 * * * *' # Runs every hour
+  schedule:
+    - cron: 13 */6 * * *
   workflow_dispatch: # Allows manual trigger from the Actions tab
 
 permissions:
