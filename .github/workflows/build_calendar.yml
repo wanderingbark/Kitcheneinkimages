@@ -50,7 +50,7 @@ jobs:
           for event in events:
               summary = str(event.get('SUMMARY', 'No Title'))
               start = event.get('DTSTART').dt
-              start_str = start.strftime('%B %b %d %I:%M %p') if hasattr(start, 'strftime') else str(start)
+              start_str = start.strftime('%A %b %d %I:%M %p') if hasattr(start, 'strftime') else str(start)
               html_items.append(f"<li><strong>{start_str}</strong>: {summary}</li>")
 
           html_content = f"""<!DOCTYPE html>
